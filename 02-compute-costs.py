@@ -1,78 +1,64 @@
-import osmnx as ox
+"""
+Build the postcode-to-postcode driving distance table used in 02-coverage.qmd.
+
+For every pair of Bristol ("BS") outward postcodes, this computes the shortest
+driving route between their centroids over the OpenStreetMap road network and
+records its length in metres. The result is written to ./cost_table.csv with
+columns (origin_postcode, destination_postcode, travel_cost).
+
+Run with:
+
+    pixi run costs
+
+This downloads the Bristol road network from OpenStreetMap the first time it
+is run (cached afterwards in ./cache/), so it needs an internet connection.
+"""
+
 import geopandas
+import networkx
+import osmnx
 import pandas
 
-# create the necessary dataframes for the routing problem
+# create the postcode dataframe for Bristol
 postcodes = pandas.read_csv("./uk_postcodes.csv")
 postcodes = geopandas.GeoDataFrame(
-    postcodes, 
-    geometry=geopandas.points_from_xy(
-        postcodes.lon, 
-        postcodes.lat, 
-        crs="epsg:4326"
-    )
+    postcodes,
+    geometry=geopandas.points_from_xy(postcodes.lon, postcodes.lat, crs="epsg:4326"),
 )
 bristol_postcodes = postcodes[postcodes.outward.str.startswith("BS")].copy()
-is_inner_city = bristol_postcodes.outward.str.lstrip("BS").astype(int) < 10
-bristol_innercity = bristol_postcodes[is_inner_city].copy()
-bristol_outercity = bristol_postcodes[~ is_inner_city].copy()
 
-# get the area where we need to pull the OSM graph
+# get the area where we need to pull the OSM graph, padded a little so that
+# routes between postcodes near the edge are not cut off by the bounding box
 west, south, east, north = bristol_postcodes.total_bounds
+pad = 0.05  # degrees
+bbox = (west - pad, south - pad, east + pad, north + pad)  # (left, bottom, right, top)
 
-# actually pull the OSM graph and populate the edge speeds/travel times
-graph = ox.graph_from_bbox(north, south, east, west, network_type='drive')
-graph = ox.speed.add_edge_speeds(graph)
-graph = ox.speed.add_edge_travel_times(graph)
+# pull the drivable road network, and keep only the part of it where
+# every node can reach every other node (respecting one-way streets)
+graph = osmnx.graph_from_bbox(bbox, network_type="drive")
+graph = osmnx.truncate.largest_component(graph, strongly=True)
 
-# snap the postcodes to the nearest nodal location on the road for routing
-facilities = ox.distance.nearest_nodes(
-    graph, 
-    bristol_outercity.lon, 
-    bristol_outercity.lat
-)
-clients = ox.distance.nearest_nodes(
-    graph, 
-    bristol_postcodes.lon, 
-    bristol_postcodes.lat
+# snap each postcode centroid to its nearest node on the road network
+bristol_postcodes["osmid"] = osmnx.distance.nearest_nodes(
+    graph, bristol_postcodes.lon, bristol_postcodes.lat
 )
 
-# create a results dataframe that stores all pairs of facility-client pairs
-all_combinations = pandas.DataFrame.from_records(
-    [(fac,cli) for fac in facilities for cli in clients],
-    columns=['origin_osmid', 'destination_osmid']
-)
-
-# compute the travel time shortest paths over the graph
-routes = ox.distance.shortest_path(
-    graph, 
-    all_combinations.origin_osmid, 
-    all_combinations.destination_osmid, 
-    weight='travel_time',
-    cpus=4 # you may need to change this up or down depending on your platform!
-)
-
-# unpack the routes into distances:
-path_costs = [
-    sum(
-        ox.utils_graph.get_route_edge_attributes(
-            graph, 
-            route, 
-            "travel_time"
-        )
+# compute the shortest driving distance (in metres) from every postcode to
+# every other postcode. Roads can be one-way, so the table is not symmetric.
+records = []
+for origin, origin_node in zip(bristol_postcodes.outward, bristol_postcodes.osmid):
+    distances = networkx.single_source_dijkstra_path_length(
+        graph, origin_node, weight="length"
     )
-    for route in routes
-]
-# save those distances back to our original frame
-all_combinations['cost'] = path_costs
+    for destination, destination_node in zip(
+        bristol_postcodes.outward, bristol_postcodes.osmid
+    ):
+        records.append((origin, destination, round(distances[destination_node], 1)))
 
-# and prepare to save results by postcode, not OSM ID
-origin_postcode, destination_postcode = zip(*[(o,d) 
-                                              for o in bristol_postcodes.outward 
-                                              for d in bristol_postcodes.outward])
-
-all_combinations['origin_postcode'] = origin_postcode
-all_combinations['destination_postcode'] = destination_postcode
+cost_table = pandas.DataFrame.from_records(
+    records, columns=["origin_postcode", "destination_postcode", "travel_cost"]
+)
 
 # save the result
-all_combinations[['origin_postcode', 'destination_postcode', 'cost']].to_csv("./cost_table_new.csv")
+cost_table.to_csv("./cost_table.csv", index=False)
+print(cost_table.describe())

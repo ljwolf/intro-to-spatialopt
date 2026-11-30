@@ -1,0 +1,284 @@
+---
+title: "Answers: Understanding coverage problems"
+author: "Levi John Wolf"
+jupyter: python3
+---
+
+```{python}
+import pandas
+import pulp
+import geopandas # standard library for geographical data in Python
+import numpy # standard library for numerical and array-based computing
+import spopt # library for spatial optimisation
+```
+
+```{python}
+postcodes = pandas.read_csv("../uk_postcodes.csv")
+
+# spatialise the data
+postcodes = geopandas.GeoDataFrame(
+    postcodes, 
+    geometry=geopandas.points_from_xy(postcodes.lon, postcodes.lat, crs="epsg:4326")
+)
+
+bristol_postcodes = postcodes[postcodes.outward.str.startswith("BS")].copy()
+
+# is the postcode in the centre of the city? 
+is_inner_city = bristol_postcodes.outward.str.lstrip("BS").astype(int) < 10
+
+# if so, keep it around
+bristol_innercity = bristol_postcodes[is_inner_city].copy()
+
+# convert the data to utm for distance calculations: 
+bristol_innercity_utm = bristol_innercity.to_crs(
+    bristol_innercity.estimate_utm_crs()
+)
+bristol_postcodes = bristol_postcodes.to_crs(
+    bristol_postcodes.estimate_utm_crs()
+)
+```
+
+Now it is time for you to try your hand at solving coverage problems. 
+
+## Once again, with feeling
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above, can you create a new LSCP problem object to cover all Bristol post codes using a 5000 metre service radius? How many facilities are needed, and in which postcode are they located?
+
+:::
+
+```{python}
+lscp1 = spopt.locate.LSCP.from_geodataframe(
+    gdf_demand=bristol_postcodes,
+    gdf_fac=bristol_postcodes,
+    service_radius = 5000,
+    demand_col="geometry", 
+    facility_col="geometry",
+).solve(pulp.HiGHS(msg=False))
+```
+
+```{python}
+lscp1
+```
+
+```{python}
+lscp1.problem
+```
+
+```{python}
+bristol_postcodes.assign(
+    allocation = [str(assignment) for assignment in lscp1.cli2fac]
+).explore('allocation',
+         marker_kwds=dict(radius=10),
+          cmap='Dark2'
+         )
+```
+
+```{python}
+chosen = [len(clients) > 0 for clients in lscp1.fac2cli]
+```
+
+```{python}
+sum(chosen)
+```
+
+```{python}
+bristol_postcodes.assign(
+    chosen=chosen
+).explore('chosen',
+        marker_kwds=dict(radius=10),
+          cmap='Dark2'
+         )
+```
+
+## Budget cuts incoming!
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above, can you create a new MCLP problem object to cover as many Bristol post codes as possible with six facilities and a 5000 metre service radius? Which postcodes are not covered? 
+
+:::
+
+```{python}
+mclp1 = spopt.locate.MCLP.from_geodataframe(
+    gdf_demand=bristol_postcodes,
+    gdf_fac=bristol_postcodes,
+    service_radius = 5000,
+    p_facilities=6,
+    weights_cols='demand',
+    demand_col="geometry", 
+    facility_col="geometry",
+).solve(pulp.HiGHS(msg=False))
+```
+
+```{python}
+bristol_postcodes.assign(
+    allocation = [str(assignment) for assignment in mclp1.cli2fac]
+).explore('allocation',
+         marker_kwds=dict(radius=10),
+          cmap='Dark2'
+         )
+```
+
+
+```{python}
+chosen = [len(clients) > 0 for clients in mclp1.fac2cli]
+sum(chosen)
+```
+
+## Introduce capacity
+
+Let's assume that each facility can only serve 1000 inhabitants. Let's create a column for this in our dataframe: 
+
+```python
+bristol_postcodes['capacity'] = 1_000
+```
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above and the `facility_capacity_col`, can you create a new LSCP problem object that includes this capacity constraint on facilities? How does it differ from the initial LSCP solution? 
+
+:::
+
+```{python}
+bristol_postcodes['capacity'] = 1_000
+```
+
+```{python}
+# this may bug out on old versions of spopt!
+```
+
+```{python}
+lscp2 = spopt.locate.LSCP.from_geodataframe(
+    gdf_demand=bristol_postcodes,
+    gdf_fac=bristol_postcodes,
+    service_radius = 5000,
+    facility_capacity_col='capacity',
+    demand_quantity_col='demand',
+    demand_col="geometry",
+    facility_col="geometry",
+).solve(pulp.HiGHS(msg=False))
+```
+
+```{python}
+bristol_postcodes.assign(
+    allocation = [str(assignment) for assignment in lscp1.cli2fac]
+).explore('allocation',
+         marker_kwds=dict(radius=10),
+          cmap='Dark2'
+         )
+```
+
+```{python}
+bristol_postcodes.assign(
+    allocation = [str(assignment) for assignment in lscp2.cli2fac]
+).explore('allocation',
+         marker_kwds=dict(radius=10),
+          cmap='Dark2'
+         )
+```
+
+We still need 17 facilities, but the assignments change for eight postcodes (BS10, BS22, BS24, BS25, BS26, BS29, BS34, and BS36), mostly in the outer parts of the region where facilities now have to share out their limited capacity. 
+
+## MCLP is not PMedian
+
+::: {.callout-warning title="Exercise"}
+
+Solve a P-Median problem for the same number of facilities (six) as our previous MCLP example. How do the MCLP/P-Median model solutions differ? 
+
+:::
+
+```{python}
+pmedian = spopt.locate.PMedian.from_geodataframe(
+    gdf_demand=bristol_postcodes,
+    gdf_fac=bristol_postcodes,
+    p_facilities=6,
+    weights_cols='demand',
+    demand_col="geometry", 
+    facility_col="geometry",
+).solve(pulp.HiGHS(msg=False))
+```
+
+## Challenge: Bristol is far from an isotropic plane! 
+
+::: {.callout-warning title="Exercise"}
+
+Using `spopt.locate.LSCP.from_cost_matrix()` function, can you create a new `LSCP` problem object to cover all postcodes using a 10 kilometre limit on driving distance? How does this differ from your euclidean-based solution in the first question? 
+
+:::
+
+```{python}
+cost_table = pandas.read_csv("../cost_table.csv")
+cost_matrix = cost_table.pivot(index="destination_postcode", columns="origin_postcode", values="travel_cost")
+```
+
+```{python}
+cost_matrix
+```
+
+Let's make sure that the two are aligned before we use them:
+
+```{python}
+assert (bristol_postcodes.outward == cost_matrix.index).all()
+assert (bristol_postcodes.outward == cost_matrix.columns).all()
+```
+
+Since they are, we can proceed. If they weren't, we could ensure they are aligned using the following: 
+
+```python
+cost_matrix.loc[bristol_postcodes.outward.values, bristol_postcodes.outward.values]
+```
+as long as the indices are aligned together. Then, we can estimate the LSCP using the `from_cost_matrix` method: 
+
+```{python}
+lscp_route = spopt.locate.LSCP.from_cost_matrix(
+    cost_matrix.values, 
+    service_radius = 10_000, 
+).solve(pulp.HiGHS(msg=False))
+```
+
+Now, we can make a map of the route-based allocation, and you can read the euclidean-based allocation by hovering over each dot:
+
+```{python}
+bristol_postcodes.assign(
+    route_allocation = [str(assignment) for assignment in lscp_route.cli2fac],
+    euclidean_allocation = [str(assignment) for assignment in lscp1.cli2fac]
+).explore('route_allocation',
+         marker_kwds=dict(radius=10),
+          cmap='Dark2'
+         )
+```
+
+The full table of assignment can be constructed directly:
+
+```{python}
+pandas.concat(
+    (
+        pandas.Series(lscp_route.cli2fac, name='route-based', index=bristol_postcodes.outward), 
+        pandas.Series(lscp1.cli2fac, name='straight line', index=bristol_postcodes.outward)
+    ),
+    axis=1
+)
+```
+
+You could also create a map showing the places where the assignment is the same (or similar)
+
+```{python}
+n_cover_in_common = [
+    len(set(a1).intersection(set(a2)))
+    for a1, a2 in zip(lscp_route.cli2fac, lscp1.cli2fac)
+]
+```
+
+```{python}
+bristol_postcodes.assign(
+    n_cover_in_common = n_cover_in_common
+).explore('n_cover_in_common',
+         marker_kwds=dict(radius=10),
+          cmap='Dark2_r'
+         )
+```
+
+Only the most remote of the locations have a similar coverage structure. Otherwise, the route-based solution is quite distinct from the euclidean one. This is why the `spopt` library can use arbitrary `cost_matrix` for solving location-allocation problems. 
+

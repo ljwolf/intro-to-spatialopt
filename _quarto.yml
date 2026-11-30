@@ -1,0 +1,16 @@
+project:
+  type: default
+  render:
+    - 00-knapsack.qmd
+    - 01-median.qmd
+    - 02-coverage.qmd
+    - answers/*.qmd
+
+format:
+  html:
+    toc: true
+    code-copy: true
+    embed-resources: false
+
+execute:
+  freeze: auto

@@ -1,0 +1,32 @@
+[workspace]
+name = "intro-to-spatialopt"
+description = "Introduction to Spatial Optimisation workshop materials"
+authors = ["Levi John Wolf"]
+channels = ["conda-forge"]
+platforms = ["osx-arm64", "osx-64", "linux-64", "win-64"]
+
+[dependencies]
+python = "3.12.*"
+jupyterlab = ">=4"
+pandas = "*"
+numpy = "*"
+geopandas = ">=1.0"
+shapely = ">=2"
+pyogrio = "*"
+libpysal = "*"
+spopt = "*"
+pulp = "*"
+highspy = "*"
+folium = "*"
+mapclassify = "*"
+matplotlib = "*"
+osmnx = ">=2"
+tqdm = ">=4.70.1,<5"
+quarto = ">=1.11.9,<2"
+
+[tasks]
+# make Jupyter notebooks (.ipynb) from the Quarto (.qmd) sources
+notebooks = "quarto convert 00-knapsack.qmd && quarto convert 01-median.qmd && quarto convert 02-coverage.qmd && quarto convert answers/00-knapsack-answers.qmd && quarto convert answers/01-median-answers.qmd && quarto convert answers/02-coverage-answers.qmd"
+lab = { cmd = "jupyter lab", depends-on = ["notebooks"] }
+render = "quarto render"
+costs = "python 02-compute-costs.py"

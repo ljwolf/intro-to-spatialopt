@@ -1,0 +1,6 @@
+#!/bin/bash
+# Binder: generate Jupyter notebooks from the Quarto sources
+set -e
+for f in *.qmd answers/*.qmd; do
+    quarto convert "$f"
+done

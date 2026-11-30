@@ -1,5 +1,5 @@
 # Introduction to Spatial Optimisation
-[![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/ljwolf/agile-2023-spatialopt/HEAD)
+[![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/ljwolf/intro-to-spatialopt/HEAD?urlpath=lab/)
 
 *Levi John Wolf*
 
@@ -22,6 +22,18 @@ If you are not comfortable with GitHub, download the repository to your computer
 
 ### Step 2: Install the required Python packages
 
+#### Option A: using `pixi` (recommended)
+
+If you have [`pixi`](https://pixi.sh) installed, everything you need is described in `pixi.toml`. From inside the `intro-to-spatialopt` folder, run:
+
+```bash
+pixi install
+```
+
+That's it! You can skip to Step 3.
+
+#### Option B: using `conda`
+
 To follow along with the workshop material, it is best if you install Anaconda, a scientific python computing environment. If you do not yet have Anaconda installed, you can install miniconda
 (<https://conda.io/miniconda.html>) or the (larger) Anaconda distribution (<https://www.anaconda.com/download/>). 
 
@@ -41,19 +53,44 @@ conda activate spatialopt
 
 If you are using the "Anaconda Navigator" interface, you can import the workshop environment using [the steps described in its documentation.](https://docs.anaconda.com/free/navigator/tutorials/manage-environments/#importing-an-environment)
 
-If you would prefer not to install everything on your own computer, you can follow along with the materials online using Binder [![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/ljwolf/agile-2023-spatialopt/main?urlpath=lab/) to open the notebooks without having to install any software. 
+If you would prefer not to install everything on your own computer, you can follow along with the materials online using Binder [![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/ljwolf/intro-to-spatialopt/HEAD?urlpath=lab/) to open the notebooks without having to install any software. 
 
 ### Step 3: starting Jupyter Lab
 
-To start your analysis environment locally, you first must activate the spatialopt environment: 
+The workshop materials are written as [Quarto](https://quarto.org) documents (`.qmd` files), and we will work through them as Jupyter Notebooks in [Jupyter Lab](https://jupyterlab.readthedocs.io/en/stable/), the next-generation user interface for Project Jupyter. Jupyter Notebooks are a literate and interactive programming environment for scientific computing.
+
+If you are using `pixi`, the following command will make the notebooks (`.ipynb` files) from the Quarto documents and start Jupyter Lab for you:
+
 ```bash
-conda activate spatialopt
+pixi run lab
 ```
 
-And then, you must start [Juptyer Lab](https://jupyterlab.readthedocs.io/en/stable/), the next-generation user interface for Project Jupyter. The workshop code is implemented in Jupyter Notebooks, a literate and interactive programming environment for scientific computing.
+If you are using `conda`, you first must activate the spatialopt environment, then make the notebooks, and then start Jupyter Lab:
 
 ```bash
+conda activate spatialopt
+quarto convert 00-knapsack.qmd
+quarto convert 01-median.qmd
+quarto convert 02-coverage.qmd
 jupyter lab
+```
+
+Alternatively, you can open and run the `.qmd` files directly in an editor that supports Quarto, such as [VS Code](https://quarto.org/docs/tools/vscode/) or [Positron](https://positron.posit.co).
+
+### Rendering the materials as web pages
+
+To build the workshop materials (and answers) as HTML pages, run:
+
+```bash
+pixi run render   # or, in the conda environment, `quarto render`
+```
+
+### Re-computing the driving distances
+
+The `cost_table.csv` file contains the shortest driving distance (in metres) between every pair of Bristol postcodes over the OpenStreetMap road network. It is built by `02-compute-costs.py`, which needs an internet connection to download the road network. To rebuild it, run:
+
+```bash
+pixi run costs
 ```
 ### Acknowledgements
 

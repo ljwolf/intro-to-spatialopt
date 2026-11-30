@@ -1,0 +1,215 @@
+---
+title: "Answers: A Quick Introduction to Mixed Integer Linear Programming"
+author: "Levi John Wolf"
+jupyter: python3
+---
+
+```{python}
+import pandas # work with tabular data in Python
+import pulp # the python package for mathematical programming
+```
+
+```{python}
+items = pandas.DataFrame.from_dict(
+    dict(
+        item_name = ("pencils", "notebook", "extra paper", "pens", "water bottle", "chewing gum", "spare shoes", "lunch", "granola bar"),
+        size = (1, 5, 3, 2, 8, 1, 10, 6, 4),
+        reward = (2, 2, 1, 1, 3, 1, 2, 2, 1),
+    )
+).set_index('item_name')
+```
+
+Now it is your turn. Using the techniques shown above, can you solve the following *extension* problems? 
+
+## An Important Math Test
+
+You have a very important math test today. In order to be prepared for it, you have to consider [a few different items](https://vimeo.com/77451201) because of this: 
+
+```{python}
+test_items = pandas.DataFrame.from_dict(
+    dict(
+        item_name = ("protractor", "calculator", "pair of compasses", "garry gum"),
+        size = (1, 4, 2, 1),
+        reward = (2, 4, 2, 2)
+        
+    )
+).set_index("item_name")
+
+math_test = pandas.concat((items, test_items))
+math_test
+```
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above, can you create a new knapsack problem object to solve this **new** problem? Are you going to be well-prepared for your math test? why or why not?
+
+:::
+
+```{python}
+math_test_problem = pulp.LpProblem("math-test-knapsack", pulp.LpMaximize)
+```
+
+```{python}
+decision_variables = pulp.LpVariable.dicts("x", 
+                                           math_test.index, 
+                                           lowBound=0, 
+                                           upBound=1, 
+                                           cat=pulp.LpBinary
+                                          )
+```
+
+```{python}
+decision_variables
+```
+
+```{python}
+benefits = sum(
+    decision_variables[item_name] * math_test.loc[item_name, "reward"] 
+    for item_name in math_test.index
+)
+```
+
+```{python}
+costs = sum(
+    decision_variables[item_name] * math_test.loc[item_name, "size"] 
+    for item_name in math_test.index
+)
+```
+
+```{python}
+costs
+```
+
+```{python}
+costs <= 25
+```
+
+```{python}
+math_test_problem += benefits
+```
+
+```{python}
+math_test_problem += costs <= 25
+```
+
+```{python}
+math_test_problem
+```
+
+```{python}
+math_test_problem.solve(pulp.HiGHS(msg=False))
+```
+
+```{python}
+math_test.assign(
+    packed = [
+        decision_variables[item_name].varValue for item_name in math_test.index
+    ]
+)
+```
+
+So, no lunch on math test day! But at least you bring your calculator, protractor, and pair of compasses, so you should be well-prepared for the test (if a bit hungry). 
+
+## The Grand Gum Ban
+
+When packing for your math test, you remember that your school's ban on chewing gum has come into force today, so you derive *no* benefit from taking your gum to school: 
+
+```{python}
+gum_ban = math_test.copy()
+gum_ban.loc['chewing gum', 'reward'] = 0
+```
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above, can you create a new knapsack problem object to solve this **new** problem? How does the solution differ? from that which you found in **An Important Math Test**?
+
+:::
+
+```{python}
+gum_ban_problem = pulp.LpProblem("gum-ban-knapsack", pulp.LpMaximize)
+gum_ban_dvs = pulp.LpVariable.dicts("x", 
+                                    gum_ban.index, 
+                                    lowBound=0, 
+                                    upBound=1, 
+                                    cat=pulp.LpBinary
+                                   )
+gum_ban_objective = sum(
+    gum_ban.loc[item, 'reward'] * gum_ban_dvs[item] 
+    for item in gum_ban.index
+)
+gum_ban_constraint = sum(
+    gum_ban.loc[item, 'size'] * gum_ban_dvs[item] 
+    for item in gum_ban.index
+)
+gum_ban_problem += gum_ban_objective
+gum_ban_problem += gum_ban_constraint <= 25
+```
+
+```{python}
+solver = pulp.HiGHS(msg=False) # stop printing so much noise
+gum_ban_problem.solve(solver)
+```
+
+```{python}
+gum_ban.assign(
+    packed_now = [
+        gum_ban_dvs[item_name].varValue for item_name in gum_ban.index
+    ],
+    packed_before = [
+        decision_variables[item_name].varValue for item_name in math_test.index
+    ]
+)
+```
+
+You can see that, now that we derive no benefit from chewing gum, we don't take any chewing gum to the test. We also leave our water bottle behind, and take our lunch and some extra paper instead! 
+
+## Challenge: If I catch you without your shoes again one more time...!
+
+Your Physical Education teacher is very upset that you have "forgotten" to bring your spare shoes so often.
+
+::: {.callout-warning title="Exercise"}
+
+Can you implement a *new constraint* that makes sure you bring your spare shoes to school? If not, how high do you have to set the "spare shoes" reward until it becomes optimal to bring the shoes? 
+
+:::
+
+```{python}
+gym_problem = pulp.LpProblem("gym-knapsack", pulp.LpMaximize)
+gym_dvs = pulp.LpVariable.dicts("x", 
+                                    items.index, 
+                                    lowBound=0, 
+                                    upBound=1, 
+                                    cat=pulp.LpBinary
+                                   )
+gym_objective = sum(
+    gum_ban.loc[item, 'reward'] * gym_dvs[item] 
+    for item in items.index
+)
+gym_capacity = sum(
+    gum_ban.loc[item, 'size'] * gym_dvs[item] 
+    for item in items.index
+)
+
+gym_problem += gym_objective
+gym_problem += gym_capacity <= 25
+
+# new constraint
+gym_problem += gym_dvs['spare shoes'] >= 1
+
+gym_problem.solve(solver)
+```
+
+```{python}
+gym_problem
+```
+
+```{python}
+items.assign(
+    packed = [
+        gym_dvs[item_name].varValue for item_name in items.index
+    ]
+)
+```
+
+Our shoes get packed, but to do this, we have to leave behind our water bottle, which we usually take! 
+

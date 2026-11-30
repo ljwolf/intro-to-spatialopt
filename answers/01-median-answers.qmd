@@ -1,0 +1,342 @@
+---
+title: "Answers: Understanding the p-median problem"
+author: "Levi John Wolf"
+jupyter: python3
+---
+
+```{python}
+import pandas
+import pulp
+import geopandas # standard library for geographical data in Python
+import numpy # standard library for numerical and array-based computing
+import spopt # library for spatial optimisation
+```
+
+```{python}
+postcodes = pandas.read_csv("../uk_postcodes.csv")
+
+# spatialise the data
+postcodes = geopandas.GeoDataFrame(
+    postcodes, 
+    geometry=geopandas.points_from_xy(
+        postcodes.lon, postcodes.lat, 
+        crs="epsg:4326"
+    )
+)
+
+bristol_postcodes = postcodes[
+    postcodes.outward.str.startswith("BS")
+].copy()
+
+# is the postcode in the centre of the city? 
+is_inner_city = bristol_postcodes.outward.str.lstrip("BS").astype(int) < 10
+
+# if so, keep it around
+bristol_innercity = bristol_postcodes[is_inner_city].copy()
+```
+
+Now it is time for you to try your hand at solving $p$-Median problems. 
+
+## Once again, with feeling
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above, can you create a new PMedian problem object to locate eight depots across all Bristol post codes? Are BS6 and BS8 chosen again in this new setup? It may help to make a map using the `.explore()` method. 
+
+:::
+
+```{python}
+loc8 = spopt.locate.PMedian.from_geodataframe(
+    gdf_fac = bristol_postcodes,
+    gdf_demand= bristol_postcodes,
+    demand_col= "geometry",
+    facility_col="geometry",
+    weights_cols="demand",
+    p_facilities=8
+)
+```
+
+```{python}
+solver = pulp.HiGHS(msg=False)
+```
+
+```{python}
+loc8.solve(solver)
+```
+
+```{python}
+allocations = numpy.stack(loc8.cli2fac)
+```
+
+```{python}
+allocations
+```
+
+```{python}
+allocation_names = bristol_postcodes.outward.to_numpy()[allocations]
+```
+
+```{python}
+allocation_names
+```
+
+```{python}
+bristol_postcodes.assign(
+    allocation=allocation_names.squeeze()
+).explore(
+    "allocation", 
+    cmap='tab20', 
+    tiles='Esri.WorldGrayCanvas',
+    marker_kwds=dict(radius=10))
+```
+
+```{python}
+loc8.problem.objective.value()
+```
+
+```{python}
+#| scrolled: true
+bristol_postcodes.assign(
+    allocation=allocation_names.squeeze()
+)[
+    ['outward', 'geometry', 'demand', 'allocation']
+].sort_values("allocation")
+```
+
+```{python}
+from shapely import concave_hull
+def add_delivery_region(dataframe, assignments, ratio=0, buffer=.01):
+    return dataframe.assign(
+        _group=assignments.flatten()
+    ).groupby("_group").geometry.apply(
+        lambda geoms: concave_hull(geoms.unary_union, ratio=ratio).buffer(buffer)
+    )
+```
+
+```{python}
+m = bristol_postcodes.assign(
+    allocation=allocation_names.squeeze()
+).explore(
+    "allocation", 
+    cmap='tab20', 
+    tiles='Esri.WorldGrayCanvas',
+    marker_kwds=dict(radius=10))
+add_delivery_region(bristol_postcodes, allocation_names).explore(m=m, color='k')
+```
+
+## Keep the old solutions around
+
+Unfortunately, between us discovering the first solution for inner-city postcodes and your new work looking at *all* of Bristol, the depots in BS6 and BS8 were already built. Thus, we need to re-solve the problem for all of Bristol while *ensuring that* BS6 and BS8 are in the solution. We support this in `spopt` using a `predefined_facility_col` argument. This column should contain `True` when an observation *must* be selected for the solution, and `False` when it is allowed to be omitted from the solution. 
+
+In our case, build the column:
+
+```python
+bristol_postcodes['preselected'] = bristol_postcodes.outward.isin(("BS6", "BS8"))
+```
+
+and use that as the `predefined_facility_col` argument in `spopt`.
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above, can you create a new PMedian problem object to locate eight depots across all Bristol post codes, so that *BS6* and *BS8* are required to be selected as depots? how do the assignments differ between this case and your previous Bristol-wide solution? It may help to make a map using the `.explore()` method. 
+
+:::
+
+```{python}
+bristol_postcodes['preselected'] = bristol_postcodes.outward.isin(("BS6", "BS8"))
+```
+
+```{python}
+bristol_postcodes.sort_values(
+    "preselected", ascending=False
+)[['outward', 'geometry', 'demand', 'preselected']].head()
+```
+
+```{python}
+loc8_preselected = spopt.locate.PMedian.from_geodataframe(
+    gdf_fac = bristol_postcodes,
+    gdf_demand= bristol_postcodes,
+    predefined_facility_col="preselected",
+    demand_col= "geometry",
+    facility_col="geometry",
+    weights_cols="demand",
+    p_facilities=8
+)
+```
+
+```{python}
+loc8_preselected.solve(solver)
+```
+
+```{python}
+allocations_forced = numpy.stack(loc8_preselected.cli2fac)
+allocation_names_forced = bristol_postcodes.outward.to_numpy()[allocations_forced]
+```
+
+```{python}
+bristol_postcodes.assign(
+    allocation=allocation_names.squeeze(),
+    allocation_forced=allocation_names_forced.squeeze()
+
+)[
+    ['outward', 'demand', 'allocation', 'allocation_forced']
+].sort_values("allocation")
+```
+
+```{python}
+bristol_postcodes.assign(
+    same_allocation = allocation_names.squeeze() == allocation_names_forced.squeeze()
+).explore("same_allocation", 
+    cmap='tab20', 
+    tiles='Esri.WorldGrayCanvas',
+    marker_kwds=dict(radius=10))
+```
+
+## Locate depots outside of the city
+
+Land is too expensive in the city. Now, the supervisor wants to make sure that *no* facilities are selected in the city. One way to do this is to use all of the postcodes in *outer Bristol* as facilities, but keep all of the postcodes as demands. To get the postcodes for outer bristol, we invert the selection from inner Bristol:
+
+```python
+# in pandas, ~ inverts True/False statements
+bristol_outercity = bristol_postcodes[~ is_inner_city].copy()
+```
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above, can you create a new PMedian problem object to locate eight depots in *outer Bristol* that service *all postcodes in Bristol*? How do the assignments differ between this case and your previous Bristol-wide solution? It may help to make a map using the `.explore()` method. 
+
+:::
+
+```{python}
+bristol_outercity = bristol_postcodes[~is_inner_city].copy()
+```
+
+```{python}
+m = bristol_outercity.explore(color='red',     tiles='Esri.WorldGrayCanvas',
+    marker_kwds=dict(radius=10))
+bristol_innercity.explore(m=m, color='blue',     tiles='Esri.WorldGrayCanvas',
+    marker_kwds=dict(radius=10))
+```
+
+```{python}
+loc8_outer = spopt.locate.PMedian.from_geodataframe(
+    gdf_fac = bristol_outercity,
+    gdf_demand= bristol_postcodes,
+    demand_col= "geometry",
+    facility_col="geometry",
+    weights_cols="demand",
+    p_facilities=8
+)
+```
+
+```{python}
+loc8_outer.solve(solver)
+```
+
+```{python}
+allocations_outer = numpy.stack(loc8_outer.cli2fac)
+allocation_names_outer = bristol_outercity.outward.to_numpy()[allocations_outer]
+```
+
+```{python}
+bristol_postcodes.assign(
+    allocation_outer = allocation_names_outer.squeeze(),
+    allocation_free = allocation_names.squeeze(),
+)[
+    ['outward', 'demand', 'allocation_free', 'allocation_outer']
+].sort_values("allocation_free")
+```
+
+Note that all of the located facilities are outside of BS1-BS10, so they're "outer-city" postal codes! 
+
+## **Challenge**: Where to stop? 
+
+```{python}
+from tqdm import trange # this wraps the built-in range function and adds a progressbar
+import matplotlib.pyplot as plt # for plotting
+```
+
+```{python}
+models = [
+    spopt.locate.PMedian.from_geodataframe(
+        gdf_fac = bristol_postcodes,
+        gdf_demand= bristol_postcodes,
+        demand_col= "geometry",
+        facility_col="geometry",
+        weights_cols="demand",
+        p_facilities=p
+    ).solve(solver)
+    for p in trange(1, 21) # remember, range stops at the endpoint!
+]
+```
+
+```{python}
+objective_values = [model.problem.objective.value() for model in models]
+```
+
+Now, if it costs "20" units to open a depot, we can build a vector describing this cost as well. We do not need to include this directly in the optimisation problem, since the optimisation problem just solves for a solution *given a specific p-value*. 
+
+```{python}
+facility_costs = numpy.arange(1, 21) * 20
+```
+
+```{python}
+facility_costs
+```
+
+Just visualising the transport costs/objective value from our optimisation problem, we see the following solution:
+
+```{python}
+f,ax = plt.subplots(1,1,figsize=(6,2))
+ax.plot(range(1, 21), 
+         numpy.asarray(objective_values), 
+         marker='o'
+        )
+ax.plot(range(1, 21), 
+         facility_costs, 
+         marker='o'
+        )
+ax.set_xlabel("Number of depots located")
+#ax.set_ylabel("Transport costs")
+plt.show()
+```
+
+So, going from one depot to three depots halves the cost. Then, moving from three to 9 halves the cost again. To halve the cost further from nine, you'd need nearly 17 depots. Visually, though, it looks like improvements tend to flatten out after around the eighth depot. 
+
+Now, if we include our *facility costs* as a "fixed" cost of opening a depot, we can compute the total cost:
+
+```{python}
+total_cost =  numpy.asarray(objective_values) + facility_costs
+```
+
+And, in this case, you can then find a minimum:
+
+```{python}
+#| scrolled: true
+f,ax = plt.subplots(1,1,figsize=(6,2))
+ax.plot(range(1, 21), 
+         total_cost, 
+         marker='o',
+         label='total cost',
+         color='purple'
+        )
+ax.plot(range(1, 21), 
+         objective_values, 
+         marker='o',
+         label='transit costs',
+         color='blue'
+        )
+ax.plot(range(1, 21), 
+         facility_costs, 
+         marker='o',
+         label='facility opening cost',
+         color='red'
+        )
+ax.legend()
+ax.set_xlabel("Number of depots located")
+ax.set_ylabel("Overall cost of delivery")
+plt.show()
+```
+
+You can see that costs are minimised at 7 depots, but 8 is nearly as low. 
+

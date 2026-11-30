@@ -1,0 +1,350 @@
+---
+title: 'Understanding the p-median problem: the gateway to spatial optimisation'
+author: "Levi John Wolf"
+jupyter: python3
+---
+
+## Tell: background and concepts for p-median problems
+
+In the previous notebook, we worked with a general-purpose *mathematical* programming problem, the *knapsack problem*, which seeks to maximise the benefit gained from "packing" a set of objects such that all objects fit into the knapsack. We use binary decision variables $x_i$ to represent whether or not an item is taken (with $i=1...n$). Items each have some benefit $b_i$ and size $s_i$; our knapsack has a total size of $c$, past which we cannot pack any more items in. With these symbols, we state the *knapsack problem* as: 
+
+::: {.callout-tip title="The Knapsack Problem"}
+
+*Maximise:* 
+
+$\sum_i^n b_ix_i$
+
+*Subject To:*
+
+1. *Size constraint:*&emsp; $\sum_i^n s_i x_i \leq c$
+2. *Binary decisions:*&emsp; $x_i \in \{0,1\} \ \ \forall \ \ i = 1, 2, ..., n$
+
+:::
+
+Spatial optimisation problems get slightly more complex than this, both in terms of the numbers and the types of constraints. 
+
+## The unique challenge of spatial optimisation
+
+Generally, any *spatial* optimisation problem requires us to use a *spatial decision variable* to represent the spatial *locations of* or *relation between* decisions we take. Often, *relation* decisions are either *allocation* or *routing* decisions, which will be explained in detail below. Spatial optimisation can be quite challenging because the number of decisions we have to make about spatial *relations* will balloon rapidly as the problem size gets larger.
+
+Recall that the knapsack problem is an *aspatial* optimisation problem: items are either "packed" or they're "not packed." This "packed"/"not packed" decision variable is similar to a *locational* decision variable. When we are are trying to determine which site is the best to *locate* a facility, we use one binary *locational decision variable* for each item being located: is site A chosen for a facility or not? Note that this means there is no information about the *relation* of items in the knapsack or locations being sited to one another. We don't use a decision variable that indicates we would prefer to pack pencils *more than* packing pens, or locate at site A *instead of* site B, for example. This preference is implicit in the final set of decisions: do we pack pens *and* pencils, or just pack *pencils*? 
+
+Many *other* kinds of spatial optimisation problems do require *relational decision variables* that represent decisions we make that relate two things. A very common example of a relational decision variable is an *allocation* variable that tracks whether we *allocate* an object to a given class. For example, an "allocation" decision in a knapsack example might be needed if you were trying to figure out whether to take chewing gum *in your backpack* or *in your pocket*. The "location-style" decision variable is "do I pack chewing gum?", and the "allocation-style" decision is that "do I pack the chewing gum in my pocket or in my backpack?" In fact, many spatial optimisation problems are *location-allocation* problems like this, where locational decisions about "do we locate a facility at site A?" are paired with *allocation* decisions: does the facility at site A serve client 1? Often, we intend to *allocate* some larger number of things (clients, items to take to school) to a smaller number of things (facilities, backpack or pocket). This *location-allocation* framework covers many of the most important problems in spatial optimisation. 
+
+Another kind of *spatial* optimisation problems involves *routing* decisions. These are sometimes relatively easy, like solving for the [*shortest path*](https://en.wikipedia.org/wiki/Shortest_path_problem) from one location to another. But, other kinds of problems, like trying to find an optimal [*delivery route*](https://en.wikipedia.org/wiki/Travelling_salesman_problem), are quite difficult. In both of these problems, the *spatial decision variable* involves a choice about whether or not a *link* between two *waypoints* is selected or not. Similar to an *allocation* variable, the decision variable about the *route* is a binary variable for *each pair of waypoints*: do we go from site A to site B? 
+
+While this sounds simple, the number of decisions being made grows quickly for *allocation* and *routing* problems. Generally, problems that involve only *location* decisions are the smallest and easier to solve, followed by those that involve *allocation*, and finally those that involve *routing*. And, *location* problems are already among the class of hardest computational problems to solve to optimality, so "easier" does not mean "easy"! Problems are made more complex when decisions are *contingent upon* other decisions, hence a *location-allocation* problem will be harder to solve generally than an *allocation* problem where the location decisions are already made. Problems that entail all three (location-allocation-routing) are quite difficult to solve indeed. 
+
+Let us think about a concrete example to make this clearer. Imagine we have 8 delivery trucks split across 4 possible depot sites. But, we only have the funding to operate *two* depots. Each truck should start and end its delivery route in its depot. Over the course of the day, we need to deliver to 5,000 housing units in total. In this case, we can illustrate the three typical kinds of *spatial* decision variables with the following four decisions: 
+
+1. *locating depots*: do we locate a depot at site $i$? This is often just a binary decision variable, $x_i$, for each possible depot site. Thus, it represents $4$ decision variables.
+2. *allocating trucks to depots*: does truck $j$ get allocated to depot $i$? This is a small matrix of decision variables, $\mathbf{A}$, with one $a_{ij}$ for each $i,j$ pair representing whether truck $j$ will be allocated to depot $i$. It represents $8 * 4$ decision variables. 
+3. *allocating houses to trucks*: does house $k$ get allocated to truck $j$? This is a matrix of decision variables $\mathbf{Z}$, with one $z_{jk}$ for each $j,k$ pair representing whether truck $j$ will be allocated to deliver to house $k$. It represents $8 * 5,000$ decision variables overall. 
+4. *routing trucks*: what route does truck $j$ take to serve its allocated houses $k$? Classically, this is represented by a $k \times k$ matrix for *each* $j$, $\mathbf{R}_j$, that records whether the link between $k_1$ and $k_2$ is selected for the route. This results in $k^2$ decision variables *per truck*, which (optimistically, when all routes have the same size) is just over $3,000,000$ decision variables for all trucks! 
+
+Thus, you can see how a simple problem like parcel delivery gets very large, very quickly. We will cover decisions 1 and 3 to discuss an introductory spatial optimisation problem. 
+
+ ## Introducing classical location-allocation: the P-Median problem
+
+The $p$-Median problem is the challenge of locating some set number ($p$) of "medians" so that they minimise the distance to a set of sites we're trying to service. For our purposes, we will also refer to the medians as "facilities" and the sites we're trying to service as "clients," to match the `spopt` package's terms. Sometimes, facilities can be located anywhere (in the "continuous P-Median" model). In our case, we will focus on cases where medians can only occupy fixed locations, the "discrete P-Median" model, which is more common in planning and site selection tasks. 
+
+In this case, we have a collection of decisions to make. First, we make a locational decision: do we open a facility at site $j$? If we have $m$ possible sites for facilities, this can be represented with $m$ decision variables ($y_j$). Then, we need to *allocate* clients to open facilities. If we have $n$ clients, this requires us to build a "client-to-facility" matrix ($\mathbf{Z}$) of shape $n \times m$ to record the allocation decisions for each client to each facility, $z_{ij}$. Note that this allocation decision of client $i$ to facility $j$ is *contingent upon* the location decision at $j$: we cannot assign any clients to a "closed" facility ($y_j = 0$)! 
+
+Finally, we need to model how "good" our problem solution is. Generally in median problems, we define the "cost" of an allocation to represent the effort required to satisfy the allocation: we consider the *distance* between each client and facility pair and *how much* has to be carried over that distance. This generally represents the "work" you do for that allocation decision, and is flexible enough to accommodate nonlinear functions of distance (e.g. increasing costs to travel with a squared distance or decreasing costs to travel with a logarithmic distance). For the classical $p$-Median problem, we represent our "work" as the distance ($d_{ij}$) between facilities and their allocated clients *times* the amount of stuff we're carrying from facility to client ($w_i$). But, we will *only* carry something from facility $j$ to client $i$ *if* we make an allocation decision $z_{ij}$. Thus, for all client-facility pairs, we want to minimise the sum of the weighted distances between clients and assigned facilities: 
+
+$$ d_{11}z_{11}w_{1} + d_{12}z_{12}w_{1} + ... + d_{1m}z_{1m}w_{1} + d_{21}z_{21}w_2 + d_{22}z_{22}w_2 + ... + d_{nm}z_{nm}w_{n} = \sum_i^n\sum_j^m d_{ij}z_{ij}w_i$$
+
+Thus, when client $i$ is assigned to facility $j$ ($z_{ij}=1$), we get $d_{ij}*1*w_i=d_{ij}w_i$, distance times load size. But, when client $i$ is *not* assigned to facility $j$, $z_{ij} = 0$, so $d_{ij}*0*w_i=0$. This is how we represent the sum of distances between clients and their allocated facility, the *objective* of the p-median model. 
+
+To complete the model, we need to make sure that (1) only $p$ facilities are located and (2) every client is allocated to one open facility. For (1), we can use something like our size constraint from the knapsack problem: 
+
+$$ \sum_{j}^{m} y_{j} = p$$
+
+This *constraint* ensures that exactly $p$ facilities are located, since the sum of $y_j$ represents the number of facilities opened. For (2), we have to make sure that every client is assigned to one (and only one) facility. So, we have to write a constraint for *each client* to ensure it gets assigned to one facility. 
+$$ \sum_{j}^{m} z_{ij} = 1$$
+
+Thus, we will have $n$ constraints that ensure that clients are assigned to exactly one open facility. But, note that this constraint *does not* ensure that we allocate client $i$ to an _open_ facility $j$: $z_{ij}$ could be 1 while $y_j$ could be zero! Thus, we need an *allocation* constraint linking $z$ and $y$, to ensure that no client can be assigned to a closed facility. This requires a constraint on *each decision variable* $z_{ij}$ that ensures $z_{ij}$ can only be $1$ if $y_j$ is one: 
+
+$$ z_{ij} \leq y_j $$
+
+Thus, the situation we describe above where a client is assigned to a closed facility (in math, $z_{ij} = 1$ when $y_{j} = 0$) can never happen *so long as* this constraint is used. 
+
+Together, these comprise the P-Median problem: 
+
+::: {.callout-tip title="The P Median Problem"}
+
+*Minimise* 
+
+$\sum_i^n\sum_j^m d_{ij}z_{ij}w_{i}$
+
+*Subject To:*
+
+1. *Locate $p$ Facilities*:&emsp;&emsp;&emsp;&emsp;&ensp;&nbsp; $ \sum_{j}^{m} y_{j} = p$
+2. *Allocate Clients Once*:&emsp;&emsp;&emsp; $ \sum_{j}^{m} z_{ij} = 1 \ \ \ \ \forall i$
+3. *Allocate to Open Facilities*:&emsp; $ z_{ij} \leq y_j \ \ \ \ \forall i,j$
+4. *Binary Location Decisions*:&emsp; $y_j \in \{0,1\} \ \ \ \ \forall j$ <br>&emsp;&emsp;&emsp;&emsp;&ensp;&emsp;&emsp;&emsp;&emsp;&ensp;&emsp;&emsp;&emsp;&emsp;   $z_{ij} \in \{0,1\} \ \ \ \ \forall i,j$
+
+:::
+
+You can see that this problem requires some information about the relationships between clients and facilities, $d_{ij}$, in order to *solve* for the values of decision variables $z_{ij}$ and $y_j$. Thus, we will walk you through how to set up this problem for yourself using the `spopt` package, along with a few other geospatial packages. 
+
+Also a few caveats are in order. First, when the weight of each demand is constant, we can ignore $w_i$ in our formulation and solve a simpler *unweighted $p$-Median model*. However, this is rarely the case, so we'll consider the typical *weighted $p$-Median model*. Also, note that if we allocate client $i$ to facility $j$, we're committing to serving *all of* the demand client $i$ has using facility $j$; no other facility is allowed to help. If we relax this and allow for multiple facilities to help out with serving demand $i$, this is known as a *fractional allocation* $p$-Median model. This is encountered occasionally, but can be challenging to explain and investigate the results, so we will keep to the total allocation version. 
+
+## Show: learn how to specify a p-median problem
+
+For this example, we will solve for parcel depots in inner-city Bristol. We will use a few more libraries this time: 
+
+```{python}
+import pandas
+import pulp
+import geopandas # standard library for geographical data in Python
+import numpy # standard library for numerical and array-based computing
+import spopt # library for spatial optimisation
+```
+
+To implement a $p$-Median problem, we will start with data on the location of postcodes in the UK: 
+
+```{python}
+postcodes = pandas.read_csv("./uk_postcodes.csv")
+postcodes.head()
+```
+
+Further, since we have geographic data (in terms of the latitude and longitude of postcode centroids), we will use `geopandas` to make maps and work with the spatial data. 
+
+```{python}
+postcodes = geopandas.GeoDataFrame(
+    postcodes, 
+    geometry=geopandas.points_from_xy(postcodes.lon, postcodes.lat, crs="epsg:4326")
+)
+```
+
+To keep the analysis tractable, we will also focus *only* on inner-city Bristol postcodes: 
+
+```{python}
+bristol_postcodes = postcodes[postcodes.outward.str.startswith("BS")].copy()
+
+# is the postcode in the centre of the city? 
+is_inner_city = bristol_postcodes.outward.str.lstrip("BS").astype(int) < 10
+
+# if so, keep it around
+bristol_innercity = bristol_postcodes[is_inner_city].copy()
+```
+
+To visualise, this results in only nine postcodes in the centre of the city: 
+
+```{python}
+bristol_innercity
+```
+
+```{python}
+#| scrolled: true
+bristol_innercity.explore('demand', cmap='Reds', tiles="Esri.WorldGrayCanvas")
+```
+
+In this case, we will assume that we are locating facilities at postcode centroids, and all client demand exists at that centroid. This is obviously an abstraction, but many real-world companies solve their location-allocation problems at exactly this level of abstraction! 
+ 
+To build a `PMedian` object, we use the `PMedian()` class from the `spopt.locate` module: 
+
+```{python}
+model = spopt.locate.PMedian.from_geodataframe(
+    gdf_demand=bristol_innercity,
+    gdf_fac=bristol_innercity,
+    demand_col="geometry", 
+    facility_col="geometry",
+    weights_cols="demand",
+    p_facilities=2
+)
+```
+
+This object is a special instance of the `spopt` spatial optimisation library for Python's `locate` class, which supports generic location-allocation problem specifications: 
+
+```{python}
+model
+```
+
+You can see that the underlying `pulp` model is stored in the `.problem` attribute, and it should look similar to the problem we specified above. But, it will be *rather long* because of the number of constraints: 
+
+```{python}
+model.problem
+```
+
+Even in a "small" problem with nine candidate facilities and nine clients, we have 91 constraints. 
+
+To solve the model, we use the `.solve()` method (like before in the knapsack problem), but `spopt` requires you to specify the solver you want to use directly. This is because `spopt`'s default problem size is quite large, compared to the default solver that `pulp` encourages you to use: COIN-OR. This ensures that users do not accidentally run *very* long (i.e. many-day) computations that can crash your computer; in order to solve, you have to explicitly specify your solver, preventing accidental solving runs. 
+
+We will use the open-source HiGHS solver here, `pulp.HiGHS()`, as we did for the knapsack problem. This also allows you to provide options to the solver itself, such as `msg=False`, which turns off the verbose printing of model progress: 
+
+```{python}
+model.solve(solver=pulp.HiGHS(msg=False))
+```
+
+For the solved `PMedian` object, the `.cli2fac` list records the facility that each client was assigned to in the optimal solution. You can see this below:  
+
+```{python}
+model.cli2fac
+```
+
+The `spopt` package stores this in a list-of-lists form because for *fractional assignment* problems, observation 1 might be assigned to *both* `7` and `5`. For now, though, every client in the `.cli2fac` list should only be assigned to a single facility, and you can see this is the case above. 
+
+In addition, the mapping *in reverse* is stored in the `.fac2cli` list-of-lists: 
+
+```{python}
+model.fac2cli
+```
+
+Generally, we will want to *stack* the list-of-lists in `.cli2fac` into a single column that corresponds to the row indices in our input client dataframe. I recommend using `numpy.stack()` to do this: 
+
+```{python}
+numpy.stack(model.cli2fac).squeeze()
+```
+
+::: {.callout-note title="Digression"}
+
+More experienced Pythonistas may ask why I use `numpy.stack()` instead of something else like `numpy.hstack()`. If you are interested, the reason is that [`numpy.hstack` combines badly with undesirable behaviour caused by rounding in the `.solve()` method.](https://github.com/pysal/spopt/issues/364) It is safer to use `numpy.stack()` so that you can identify if there are erroneous allocations arising from these rounding issues.  
+
+:::
+
+Let's store these allocations to a vector, `allocations`:
+
+```{python}
+allocations = numpy.stack(model.cli2fac)
+```
+
+```{python}
+allocations
+```
+
+I find it easier to work with *names*, rather than *locations* in a dataframe, so I will grab the *postcode* for each allocation:
+
+```{python}
+allocation_by_name = bristol_innercity.outward.to_numpy()[allocations]
+```
+
+```{python}
+allocation_by_name
+```
+
+Now, to visualise our result, we can add the column back to our input dataframe. Note that `pandas` prefers our input to be a "flat" array, rather than a column vector, so we can use the `.flatten()` method: 
+
+```{python}
+bristol_innercity['allocation_by_name'] = allocation_by_name.flatten()
+bristol_innercity.sort_values("allocation_by_name")
+```
+
+```{python}
+bristol_innercity.explore("allocation_by_name", cmap='tab20', tiles='Esri.WorldGrayCanvas', marker_kwds=dict(radius=25))
+```
+
+Like before in our knapsack problem, we can see the decision variables that are constructed by `spopt`. They are usually stored directly in the object, ending in `vars`. So, for instance, the facility *location* decision variables, $y_i$, are stored in `.fac_vars`:
+
+```{python}
+model.fac_vars
+```
+
+You can work with them directly like we did in the knapsack notebook, using `.varValue` to get the optimal value of that decision variable (for instance): 
+
+```{python}
+bristol_innercity.assign(
+    selected_for_depot = [dv.varValue for dv in model.fac_vars]
+).sort_values("selected_for_depot")
+```
+
+You can also see the whole matrix of assignment variables, $z_{ij}$, in `cli_assgn_vars`: 
+
+```{python}
+model.cli_assgn_vars
+```
+
+If you want to interact with *these* decision variables, you have to loop over the matrix to extract each $z_{ij}$. Generally, this won't be necessary unless you are working with a *fractional assignment* $p$-Median problem, but it is useful to know this regardless: 
+
+```{python}
+n_clients, n_facilities = model.cli_assgn_vars.shape
+
+allocation_matrix = numpy.empty_like(model.cli_assgn_vars, dtype=int)
+
+for client in range(n_clients):
+    for facility in range(n_facilities):
+        allocation_matrix[client,facility] = int(model.cli_assgn_vars[client,facility].varValue)
+```
+
+```{python}
+allocation_matrix
+```
+
+By default, `spopt` implements euclidean distance between clients and facilities. But, you can use your own distance metric by passing a `metric` argument (like, `metric='manhattan'`). Alternatively, you can use the much more flexible `PMedian.from_cost_matrix()` function to form a P-Median problem directly from *your own* distance matrix. 
+
+Finally, the underlying `pulp` mathematical program can be accessed as `model.problem`. This means that any component of the underlying model can be modified or accessed. For instance, the actual "objective" function from the model can still be accessed at `model.problem.objective`:
+
+```{python}
+model.problem.objective
+```
+
+And, given that we have solved the problem, we can access the objective *value*, which measures how good our solution is, through the objective's `.value()` method: 
+
+```{python}
+model.problem.objective.value()
+```
+
+## Do: apply p-median techniques for yourself
+
+Now it is time for you to try your hand at solving $p$-Median problems. 
+
+## Once again, with feeling
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above, can you create a new PMedian problem object to locate eight depots across all Bristol post codes? Are BS6 and BS8 chosen again in this new setup? It may help to make a map using the `.explore()` method. 
+
+:::
+
+```{python}
+bristol_postcodes
+```
+
+## Keep the old solutions around
+
+Unfortunately, between us discovering the first solution for inner-city postcodes and your new work looking at *all* of Bristol, the depots in BS6 and BS8 were already built. Thus, we need to re-solve the problem for all of Bristol while *ensuring that* BS6 and BS8 are in the solution. We support this in `spopt` using a `predefined_facility_col` argument. This column should contain `True` when an observation *must* be selected for the solution, and `False` when it is allowed to be omitted from the solution. 
+
+In our case, build the column:
+
+```python
+bristol_postcodes['preselected'] = bristol_postcodes.outward.isin(("BS6", "BS8"))
+```
+
+and use that as the `predefined_facility_col` argument in `spopt`.
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above, can you create a new PMedian problem object to locate eight depots across all Bristol post codes, so that *BS6* and *BS8* are required to be selected as depots? how do the assignments differ between this case and your previous Bristol-wide solution? Which solution is better? It may help to make a map using the `.explore()` method or examine the models' objective values. 
+
+:::
+
+## Locate depots outside of the city
+
+Land is too expensive in the city. Now, the supervisor wants to make sure that *no* facilities are selected in the city. One way to do this is to use all of the postcodes in *outer Bristol* as facilities, but keep all of the postcodes as demands. To get the postcodes for outer bristol, we invert the selection from inner Bristol:
+
+```python
+# in pandas, ~ inverts True/False statements
+bristol_outercity = bristol_postcodes[~ is_inner_city].copy()
+```
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above, can you create a new PMedian problem object to locate eight depots in *outer Bristol* that service *all postcodes in Bristol*? How do the assignments differ between this case and your previous Bristol-wide solution? It may help to make a map using the `.explore()` method. 
+
+:::
+
+## **Challenge**: Where to stop? 
+
+It is often confusing to figure out how many facilities are *actually needed* to satisfy a given demand. Estimates of the number of depots can vary, and more is not always better: there is often a [diminishing return](https://en.wikipedia.org/wiki/Diminishing_returns) (or at least a plateau) past which additional depots are less helpful in serving demand points. So: 
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above, can you create and solve a few new PMedian problems in order to locate 1, 2, 3, ..., 20 depots. Make a plot of the objective function value for each problem. With this information in mind, how many depots do you need before each "extra" depot starts having a fairly weak impact? How many depots would you suggest locating if it costs "20" units to open a depot? 
+
+:::
+
+## Review
+
+$p$-Median problems are a kind of *spatial optimisation* problem that occurs when trying to locate $p$ facilities and allocate $n$ clients points to these facilities. It requires both *location* decisions (where to place facilities) and *allocation* decisions (what client is served by what facility). As such, it is considered a fundamental *location-allocation* problem, and has structures common to many different kinds of spatial optimisation problems, such as the transportation problem or the warehouse location problem. Many different customisations can be implemented *on top* of the $p$-Median problem, such as the *unweighted*, *continuous*, *capacitated*, or *fractional allocation* problems. Regardless, the $p$-Median problem can be stated and solved easily in Python using the `spopt` library, which wraps the large amount of constraint and variable declarations required to build the $p$-Median model in the underlying `pulp` package. It supports many variants of the $p$-Median problem, including cases where the client sites are not the same as the facility sites and the use of travel time/routing distances.  
+

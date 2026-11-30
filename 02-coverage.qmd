@@ -1,0 +1,334 @@
+---
+title: 'Understanding coverage problems: a spatial optimisation classic'
+author: "Levi John Wolf"
+jupyter: python3
+---
+
+## Tell: background and concepts for coverage problems
+
+In the previous notebook, we worked with a general-purpose *mathematical* programming problem for spatial optimisation, the *p-median problem*, which seeks to minimise the total weighted distance between a set of demand points and the "depots" located to serve them. We use binary *location* decision variables $y_j$ to represent whether or not a potential depot is selected (with $j=1...m$), and another set of *allocation* decision variables $z_{ij}$ to represent whether demand point $i$ is served by depot $j$ (with $i=1...n$). Each trip from depot to demand site has some distance-based cost, $d_{ij}$, and we must carry $w_i$ units to demand site $i$ in order to fully satisfy its needs. With these symbols, we can state the P-Median problem as:
+
+::: {.callout-tip title="The P Median Problem"}
+
+*Minimise* 
+
+$\sum_i^n\sum_j^m d_{ij}z_{ij}w_{i}$
+
+*Subject To:*
+
+1. *Locate $p$ Facilities*:&emsp;&emsp;&emsp;&emsp;&ensp;&nbsp; $ \sum_{j}^{m} y_{j} = p$
+2. *Allocate Clients Once*:&emsp;&emsp;&emsp; $ \sum_{j}^{m} z_{ij} = 1 \ \ \ \ \forall i$
+3. *Allocate to Open Facilities*:&emsp; $ z_{ij} \leq y_j \ \ \ \ \forall i,j$
+4. *Binary Location Decisions*:&emsp; $y_j \in \{0,1\} \ \ \ \ \forall j$ <br>&emsp;&emsp;&emsp;&emsp;&ensp;&emsp;&emsp;&emsp;&emsp;&ensp;&emsp;&emsp;&emsp;&emsp;   $z_{ij} \in \{0,1\} \ \ \ \ \forall i,j$
+
+:::
+
+This model is a very useful *general* model for solving spatial location-allocation problems. However, a distinct family of models, called *coverage* models, allow us to extend the $p$-median model functionality in useful ways. 
+
+## The unique issue of *coverage*
+
+In a $p$-median model, every demand point *must* be served by some depot. That is, all demand points are *covered* by a supply, no matter how remote the demand point is. By *covered*, we mean that the demand is able to be satisfied by the supply point, even when the distance between the demand and the supply is very large. 
+
+In many optimisation problems, most clearly police or fire department planning, we cannot naively assume that very distant demand points are able to be *covered* by some supply. Indeed, we often need to ensure that every demand point is within some reasonable distance or travel time from the located facility: no house should be more than a 10 minute ambulance ride away from a hospital, for example. In this case, we might ask: how many hospitals would we need in order to ensure that no house is more than a 10-minute ambulance ride away? This is a kind of *coverage* problem (sometimes called a *set cover* problem), and is incredibly common in mathematics.  
+
+To think of this practically, imagine each you have a map of your city laid out in front of you. Imagine that each hospital is like a big disc covering the area you can get to within ten minutes from that hospital. We want to place these discs onto our map in such a way that we "cover" every demand point with at least one disc. A "good" solution will ensure that we place the fewest discs possible. This is a *location set covering problem* (LSCP), since we seek to *locate* facilities necessary to *cover* a *set* of other demand points. 
+
+Keeping with the practical example, cities do not have unlimited budgets, and hospitals are quite expensive to build and maintain. If we can only locate ten hospitals, we might want to locate those ten hospitals in such a way that maximises the amount of people they can serve to our specified service standard. That is, we may want to try to place a fixed number of hospital-discs in order to *maximise the population covered* by these discs. In this case, we have a slightly different kind of coverage problem: we have a *maximal coverage location problem* (MCLP).
+
+These two coverage problems are quite common in spatial optimisation, and require slightly different formulations to solve. We will develop the simpler one, the LSCP, first. 
+
+## Specifying a location set covering problem 
+
+The LSCP is quite simple to specify. Using the same symbols from our P-Median problem above, let us imagine we have $y_j$ sites where we can locate a potential facility, and $d_{ij}$ reflects the travel time from facility $j$ to demand point $i$. Then, let's imagine that we have some "service standard" $S$ that determines whether $d_{ij}$ is "short enough" for facility $j$ to cover demand $i$. That is, let's define a new term, $\eta_i$, which describes the facilities *in the neighbourhood of $i$* that are close enough to serve $i$. Mathematically, we spell this as $\eta_i = \{j \ |\ d_{ij} \leq S\}$, which is read like: "the set of $j$ where $d_{ij}$ is less than $S$". The symbol $\{...\}$ indicates that we're talking about a set of things within the curly braces, and the vertical line in something like $a|b$ means that we're looking for $a$-type things on the left that obey the condition $b$ given on the right. With this in mind, we can define an LSCP to minimise the number of facilities we site that cover all of our demand points:
+
+::: {.callout-tip title="The Location Set Covering Problem"}
+
+*Minimise* 
+
+$\sum_j^m y_{j}$
+
+*Subject To:*
+
+1. *All demands should be covered*:&emsp;&emsp;&emsp;&emsp; $ \sum_{j \in \eta_i} y_{j} \geq 1 \ \ \ \ \ \ \ \ \forall i$
+2. *Binary Location Decisions*:&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp; $y_j \in \{0,1\} \ \ \ \ \forall j$
+
+:::
+
+Here, our objective function represents the number of facilities (hospitals, in our discussion above) that we locate. You can see that this problem has fewer *explicit* constraints than the P-Median problem we discussed before, but the "allocation" part of the decision is made implicitly/automatically. By constraint 1, all of the demand sites that can be served by $j$, will be served $j$. More than one supply can be serve a demand, too. And, note that distance does not directly enter into the LSCP beyond allowing us to define $\eta_i$ *before we try to solve the model*. Thus, the LSCP is easy to think of as a pure "locational" optimisation problem, without any "allocation" component that we must choose. 
+
+## Specifying a maximal coverage location problem
+
+The Maximum Coverage location problem (MCLP) is more similar in specification to a $p$-median problem, in that we require a few more constraints than the LSCP. Since we can choose *not* to cover any demand, we need to use an "allocation" decision variable to keep track of whether or not a given demand point is "allocated" to a supply site. Let's refer to this as $x_i$, which is a binary variable indicating whether demand point $i$ is considered "covered." Then, we can state an MCLP by maximising the total demand covered by $p$ facilities $y_j$: 
+
+::: {.callout-tip title="The Maximal Coverage Location Problem"}
+
+*Maximise*:
+
+$\sum_{i}^n w_ix_i$
+
+*Subject To:*
+
+1. *A covered demand should be served*: $\sum_{j \in \eta_i} y_j \geq x_i \ \ \forall i$
+2. *Locate $p$ facilities*: &emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp; $\sum_j^m y_j = p$
+3. *Binary Location Decisions*:&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp; $y_j \in \{0,1\} \ \ \ \ \forall j$ <br>&emsp;&emsp;&emsp;&emsp;&ensp;&emsp;&emsp;&emsp;&emsp;&ensp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;  $x_{i} \in \{0,1\} \ \ \ \ \forall i$
+
+:::
+
+Here, our objective function represents the total demand that we have served. You can see that this problem still has fewer *explicit* constraints than the P-Median problem we discussed before, but the "allocation" part of the decision is again made implicitly/automatically. By constraint 1, a site can only be considered "covered" if it fits within the service standard. Further, we only have a budget to locate $p$ facilities (constraint 2). Thus, the MCLP gets us a *step closer* to a $p$-median style problem, but we still have a maximum distance past which we cannot allocate, which changes the nature of the allocation decision. Further, this is a *maximisation problem*, like the knapsack problem we discussed in the first notebook. This means that we seek to find the *largest population possible* that is covered by a solution. 
+
+## Show: learn how to specify coverage problems
+
+For this example, we will solve for hospital sites in inner-city Bristol. We will use the same libraries as in the previous notebook: 
+
+```{python}
+import pandas
+import pulp
+import geopandas # standard library for geographical data in Python
+import numpy # standard library for numerical and array-based computing
+import spopt # library for spatial optimisation
+```
+
+To implement an LSCP, we will start with data on the location of postcodes in the UK: 
+
+```{python}
+postcodes = pandas.read_csv("./uk_postcodes.csv")
+postcodes.head()
+```
+
+Further, since we have geographic data (in terms of the latitude and longitude of postcode centroids), we will use `geopandas` to make maps and work with the spatial data. 
+
+```{python}
+postcodes = geopandas.GeoDataFrame(
+    postcodes, 
+    geometry=geopandas.points_from_xy(postcodes.lon, postcodes.lat, crs="epsg:4326")
+)
+```
+
+To keep the analysis tractable, we will also focus *only* on inner-city Bristol postcodes: 
+
+```{python}
+bristol_postcodes = postcodes[postcodes.outward.str.startswith("BS")].copy()
+
+# is the postcode in the centre of the city? 
+is_inner_city = bristol_postcodes.outward.str.lstrip("BS").astype(int) < 10
+
+# if so, keep it around
+bristol_innercity = bristol_postcodes[is_inner_city].copy()
+```
+
+To visualise, this results in only nine postcodes in the centre of the city: 
+
+```{python}
+bristol_innercity
+```
+
+```{python}
+bristol_innercity.explore('demand', cmap='Reds')
+```
+
+In this case, we will assume that we are locating facilities at postcode centroids, and all client demand exists at that centroid. This is obviously an abstraction, but many real-world companies solve their location-allocation problems at exactly this level of abstraction! 
+ 
+To build an `LSCP` object, we first need to deal with the service radius constraint. This means that we may need to *project* our data into an equidistant projection, useful for calculating accurate distances in metres. We will use the `estimate_utm_crs()` method in `geopandas` in order to convert our data into a projection that is reasonably accurate (within 1%) for the calculation of distances. 
+
+```{python}
+bristol_innercity_utm = bristol_innercity.to_crs(
+    bristol_innercity.estimate_utm_crs()
+)
+```
+
+Then, let us solve an LSCP with a service radius of 4 kilometres: 
+
+```{python}
+model = spopt.locate.LSCP.from_geodataframe(
+    gdf_demand=bristol_innercity_utm,
+    gdf_fac=bristol_innercity_utm,
+    service_radius = 4000,
+    demand_col="geometry", 
+    facility_col="geometry",
+)
+```
+
+This object is a special instance of the `spopt` spatial optimisation library for Python's `locate` class, which supports generic location-allocation problem specifications: 
+
+```{python}
+model
+```
+
+You can see that the underlying `pulp` model is stored in the `.problem` attribute, and it should look similar to the problem we specified above. But, it will be *rather long* because of the number of constraints: 
+
+```{python}
+model.problem
+```
+
+Remember our P-median problem, with over 90 constraints? Here we only have 18. Note that each of the constraints corresponding to (1) in our model are of different lengths. Note also that `pulp` numbers its constraints starting from 1 (`_C1`, `_C2`, ...), while `spopt` numbers clients and facilities starting from 0, just like Python does. So `_C7` is the coverage constraint for client 6 (the seventh postcode, BS7), and `_C3` is the one for client 2 (BS3). Take, for instance, `_C7`: this means that either `y_4`, `y_5`, or `y_6` must be chosen, since these three facilities are the only ones that cover client 6. Likewise, we see that only $y_2$ or $y_7$ can cover client 2, represented in `_C3`.  
+
+To solve the model, we use the `.solve()` method (like before).
+
+We will again use the open-source HiGHS solver here, `pulp.HiGHS()`. This also allows you to provide options to the solver itself, such as `msg=False`, which turns off the verbose printing of model progress: 
+
+```{python}
+model.solve(pulp.HiGHS(msg=False))
+```
+
+For the solved `LSCP` object, the `.cli2fac` list records the facility that each client was assigned to in the optimal solution. You can see this below:  
+
+```{python}
+model.cli2fac
+```
+
+Now, we actually have a multiple assignment! Since facilities 4 and 7 have been chosen *and* facilities 4 and 7 both cover demand 1, the `.cli2fac` entry for demand `1` has two elements! This indicates "duplicate coverage," since client 1 can be covered by both facility 4 and facility 7. 
+
+In addition, the mapping *in reverse* is stored in the `.fac2cli` list-of-lists: 
+
+```{python}
+model.fac2cli
+```
+
+Now that we have duplicate coverages, we cannot stack the allocations easily into a single vector. instead, let's put them into a `pandas.Series`:
+
+```{python}
+allocations = pandas.Series(model.cli2fac)
+allocations
+```
+
+Then, we can merge these back to the original dataframe: 
+
+```{python}
+bristol_innercity.assign(allocation = allocations.values)
+```
+
+In order to visualise our solution, we may need to convert these assignments into a categorical variable, so that folium will correctly render the multiple assignments: 
+
+```{python}
+bristol_innercity.assign(
+    allocation = allocations.astype(str).values
+).explore('allocation',
+         marker_kwds=dict(radius=10),
+          cmap='Dark2'
+         )
+```
+
+The process of fitting an MCLP is like a mixture of the LSCP and the P-Median. That is, we require *both* a service radius and a maximum number of facilities to locate. Here, let's see where to locate only *one* facility using the same service radius: 
+
+```{python}
+model = spopt.locate.MCLP.from_geodataframe(
+    gdf_demand=bristol_innercity_utm,
+    gdf_fac=bristol_innercity_utm,
+    weights_cols='demand',
+    service_radius = 4000,
+    p_facilities = 1,
+    demand_col="geometry", 
+    facility_col="geometry",
+)
+```
+
+```{python}
+model.solve(pulp.HiGHS(msg=False))
+```
+
+If we only locate a single facility, we get the following assignments: 
+
+```{python}
+model.cli2fac
+```
+
+This means that, if we can only locate a single hospital, we would locate that hospital at site 1. And, this would leave clients 2 and 6 (BS3 and BS7) uncovered. To map this, we can define a variable called `covered` which is `False` when the allocation is empty:
+
+```{python}
+covered = [assignment != [] for assignment in model.cli2fac]
+covered
+```
+
+Now, to visualise the coverage map, we just need to visualise the `covered` variable:
+
+```{python}
+#| scrolled: true
+bristol_innercity.assign(
+    covered = covered
+).explore('covered',
+          marker_kwds=dict(radius=10),
+          cmap='Dark2_r'
+         )
+```
+
+Thus, the "covered" facilities are in the centre. Facility 1 corresponds to BS2, in the centre of the map (between Kingsdown and Broadmead). 
+
+## Do: fit your own coverage problems!
+
+Now it is time for you to try your hand at solving coverage problems. 
+
+## Once again, with feeling
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above, can you create a new LSCP problem object to cover all Bristol post codes using a 5000 metre service radius? How many facilities are needed, and in which postcode are they located?
+
+:::
+
+## Budget cuts incoming!
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above, can you create a new MCLP problem object to cover as many Bristol post codes as possible with six facilities and a 5000 metre service radius? Which postcodes are not covered? 
+
+:::
+
+## Introduce capacity
+
+Let's assume that each facility can only serve 1000 inhabitants. Let's create a column for this in our dataframe: 
+
+```python
+bristol_postcodes['capacity'] = 1000
+```
+
+::: {.callout-warning title="Exercise"}
+
+Using the methods we discussed above and the `facility_capacity_col`, can you create a new LSCP problem object that includes this capacity constraint on facilities? How does it differ from the initial LSCP solution? 
+
+:::
+
+## MCLP is not PMedian
+
+::: {.callout-warning title="Exercise"}
+
+Solve a P-Median problem for the same number of facilities (six) as our previous MCLP example. How do the MCLP/P-Median model solutions differ? 
+
+:::
+
+## Challenge: Bristol is far from an isotropic plane! 
+
+After a few months using the new depots, you begin to hear about complaints from your drivers about the awkwardness of the depot locations. Specifically, it seems your solver has used Euclidean Distances for everything, which means that you've assumed the Earth is flat, and trucks can drive anywhere in Bristol!  This is a problem for many of your drivers. So, you build a "cost table" that describes the __typical travel time from every postcode to every other postcode__. No doubt this can help!
+
+The code implementing this is rather long and omitted for brevity here, but is available in `02-compute-costs.py`. We will read in the cost table here: 
+
+```{python}
+cost_table = pandas.read_csv("./cost_table.csv")
+```
+
+To see the first few rows: 
+
+```{python}
+cost_table.head()
+```
+
+This has a typical "(origin, destination, weight)" structure as is common in storing routing data. In this data, the "travel_cost" variable measures the shortest driving distance (in metres) between the two postcode centroids over the [OpenStreetMap](https://www.openstreetmap.org) road network. 
+
+We will use this to provide a bit more realistic costs for the location-allocation decisions. 
+
+To build a cost_matrix from this, you have to use the `.pivot()` method on the `pandas.DataFrame`, like so: 
+
+```{python}
+cost_matrix = cost_table.pivot(index="destination_postcode", columns="origin_postcode", values="travel_cost")
+cost_matrix.iloc[0:5, 0:5]
+```
+
+::: {.callout-warning title="Exercise"}
+
+Using `spopt.locate.LSCP.from_cost_matrix()` function, can you create a new `LSCP` problem object to cover all postcodes using a 10 kilometre limit on driving distance? How does this differ from your euclidean-based solution in the first question? 
+
+:::
+
+## Review
+
+Coverage problems are a kind of *spatial optimisation* problem that occur when trying to ensure that individuals can access critical infrastructure within a given travel time or distance. It requires mainly *location* decisions (where to place facilities), since *allocation* decisions (what client is served by what facility) are made implicitly based on the constraint on the maximum travel distance. As such, it is considered a fundamental *location-allocation* problem, and has structures common to many different kinds of spatial optimisation problems, such as the transportation problem or the warehouse location problem. The Location Set Cover Problem (LSCP) focuses on trying to locate as few facilities as possible in order to cover demand points within a given service distance. The Maximal Cover Location Problem (MCLP) tries to cover as many people as possible given a fixed number of facilities and service distance requirement. Coverage problem can be stated and solved easily in Python using the `spopt` library, which wraps the large amount of constraint and variable declarations required to build coverage models in the underlying `pulp` package. It supports many variants of the LSCP and MCLP problems, including cases where the client sites are not the same as the facility sites and the use of travel time/routing distances.  
+
