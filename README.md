@@ -85,6 +85,16 @@ To build the workshop materials (and answers) as HTML pages, run:
 pixi run render   # or, in the conda environment, `quarto render`
 ```
 
+### Workshop data
+
+The later notebooks use a snapshot of open data (Census 2021 small areas, OpenStreetMap features, and the road network) for the area covered by the Bristol postcodes. The notebooks download this automatically the first time you need it, so you only need an internet connection once.
+
+To rebuild the snapshot yourself (this takes about 15 minutes), run:
+
+```bash
+pixi run data
+```
+
 ### Re-computing the driving distances
 
 The `cost_table.csv` file contains the shortest driving distance (in metres) between every pair of Bristol postcodes over the OpenStreetMap road network. It is built by `02-compute-costs.py`, which needs an internet connection to download the road network. To rebuild it, run:

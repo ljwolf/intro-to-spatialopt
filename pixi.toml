@@ -23,6 +23,8 @@ matplotlib = "*"
 osmnx = ">=2"
 tqdm = ">=4.70.1,<5"
 quarto = ">=1.11.9,<2"
+pooch = ">=1.9.0,<2"
+pyarrow = ">=26.0.1,<27"
 
 [tasks]
 # make Jupyter notebooks (.ipynb) from the Quarto (.qmd) sources
@@ -30,3 +32,8 @@ notebooks = "quarto convert 00-knapsack.qmd && quarto convert 01-median.qmd && q
 lab = { cmd = "jupyter lab", depends-on = ["notebooks"] }
 render = "quarto render"
 costs = "python 02-compute-costs.py"
+# build the data snapshot for the notebooks (instructor only)
+data = "python get-data.py"
+
+[pypi-dependencies]
+pyvrp = ">=0.14.1, <0.15"

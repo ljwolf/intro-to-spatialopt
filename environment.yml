@@ -18,3 +18,8 @@ dependencies:
   - matplotlib
   - tqdm
   - quarto
+  - pooch
+  - pyarrow
+  - pip
+  - pip:
+    - pyvrp

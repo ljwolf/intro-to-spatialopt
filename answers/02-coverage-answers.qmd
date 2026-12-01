@@ -179,7 +179,7 @@ bristol_postcodes.assign(
          )
 ```
 
-We still need 17 facilities, but the assignments change for eight postcodes (BS10, BS22, BS24, BS25, BS26, BS29, BS34, and BS36), mostly in the outer parts of the region where facilities now have to share out their limited capacity. 
+We still need 18 facilities, but the assignments change for 17 of the 37 postcodes, right across the region, since facilities now have to share out their limited capacity. 
 
 ## MCLP is not PMedian
 
