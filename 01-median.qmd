@@ -293,7 +293,7 @@ Now it is time for you to try your hand at solving $p$-Median problems.
 
 ::: {.callout-warning title="Exercise"}
 
-Using the methods we discussed above, can you create a new PMedian problem object to locate eight depots across all Bristol post codes? Are BS6 and BS8 chosen again in this new setup? It may help to make a map using the `.explore()` method. 
+Using the methods we discussed above, can you create a new PMedian problem object to locate eight depots across all Bristol post codes? Are BS5 and BS6 chosen again in this new setup? It may help to make a map using the `.explore()` method. 
 
 :::
 
@@ -303,19 +303,19 @@ bristol_postcodes
 
 ## Keep the old solutions around
 
-Unfortunately, between us discovering the first solution for inner-city postcodes and your new work looking at *all* of Bristol, the depots in BS6 and BS8 were already built. Thus, we need to re-solve the problem for all of Bristol while *ensuring that* BS6 and BS8 are in the solution. We support this in `spopt` using a `predefined_facility_col` argument. This column should contain `True` when an observation *must* be selected for the solution, and `False` when it is allowed to be omitted from the solution. 
+Unfortunately, between us discovering the first solution for inner-city postcodes and your new work looking at *all* of Bristol, the depots in BS5 and BS6 were already built. Thus, we need to re-solve the problem for all of Bristol while *ensuring that* BS5 and BS6 are in the solution. We support this in `spopt` using a `predefined_facility_col` argument. This column should contain `True` when an observation *must* be selected for the solution, and `False` when it is allowed to be omitted from the solution. 
 
 In our case, build the column:
 
 ```python
-bristol_postcodes['preselected'] = bristol_postcodes.outward.isin(("BS6", "BS8"))
+bristol_postcodes['preselected'] = bristol_postcodes.outward.isin(("BS5", "BS6"))
 ```
 
 and use that as the `predefined_facility_col` argument in `spopt`.
 
 ::: {.callout-warning title="Exercise"}
 
-Using the methods we discussed above, can you create a new PMedian problem object to locate eight depots across all Bristol post codes, so that *BS6* and *BS8* are required to be selected as depots? how do the assignments differ between this case and your previous Bristol-wide solution? Which solution is better? It may help to make a map using the `.explore()` method or examine the models' objective values. 
+Using the methods we discussed above, can you create a new PMedian problem object to locate eight depots across all Bristol post codes, so that *BS5* and *BS6* are required to be selected as depots? how do the assignments differ between this case and your previous Bristol-wide solution? Which solution is better? It may help to make a map using the `.explore()` method or examine the models' objective values. 
 
 :::
 

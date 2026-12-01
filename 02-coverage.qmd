@@ -160,7 +160,7 @@ You can see that the underlying `pulp` model is stored in the `.problem` attribu
 model.problem
 ```
 
-Remember our P-median problem, with over 90 constraints? Here we only have 18. Note that each of the constraints corresponding to (1) in our model are of different lengths. Note also that `pulp` numbers its constraints starting from 1 (`_C1`, `_C2`, ...), while `spopt` numbers clients and facilities starting from 0, just like Python does. So `_C7` is the coverage constraint for client 6 (the seventh postcode, BS7), and `_C3` is the one for client 2 (BS3). Take, for instance, `_C7`: this means that either `y_4`, `y_5`, or `y_6` must be chosen, since these three facilities are the only ones that cover client 6. Likewise, we see that only $y_2$ or $y_7$ can cover client 2, represented in `_C3`.  
+Remember our P-median problem, with over 90 constraints? Here we only have 18. Note that each of the constraints corresponding to (1) in our model are of different lengths. Note also that `pulp` numbers its constraints starting from 1 (`_C1`, `_C2`, ...), while `spopt` numbers clients and facilities starting from 0, just like Python does. So `_C9` is the coverage constraint for client 8 (the ninth postcode, BS9), and `_C4` is the one for client 3 (BS4). Take, for instance, `_C9`: this means that one of `y_5`, `y_6`, `y_7`, or `y_8` must be chosen, since these four facilities are the only ones that cover client 8. Likewise, we see that only $y_0$ through $y_4$ can cover client 3, represented in `_C4`.  
 
 To solve the model, we use the `.solve()` method (like before).
 
@@ -176,7 +176,7 @@ For the solved `LSCP` object, the `.cli2fac` list records the facility that each
 model.cli2fac
 ```
 
-Now, we actually have a multiple assignment! Since facilities 4 and 7 have been chosen *and* facilities 4 and 7 both cover demand 1, the `.cli2fac` entry for demand `1` has two elements! This indicates "duplicate coverage," since client 1 can be covered by both facility 4 and facility 7. 
+Now, we actually have a multiple assignment! Since facilities 1 and 5 have been chosen *and* facilities 1 and 5 both cover client 1, the `.cli2fac` entry for client `1` has two elements! This indicates "duplicate coverage," since client 1 can be covered by both facility 1 and facility 5. 
 
 In addition, the mapping *in reverse* is stored in the `.fac2cli` list-of-lists: 
 
@@ -232,7 +232,7 @@ If we only locate a single facility, we get the following assignments:
 model.cli2fac
 ```
 
-This means that, if we can only locate a single hospital, we would locate that hospital at site 1. And, this would leave clients 2 and 6 (BS3 and BS7) uncovered. To map this, we can define a variable called `covered` which is `False` when the allocation is empty:
+This means that, if we can only locate a single hospital, we would locate that hospital at site 0. And, this would leave client 8 (BS9) uncovered. To map this, we can define a variable called `covered` which is `False` when the allocation is empty:
 
 ```{python}
 covered = [assignment != [] for assignment in model.cli2fac]
@@ -251,7 +251,7 @@ bristol_innercity.assign(
          )
 ```
 
-Thus, the "covered" facilities are in the centre. Facility 1 corresponds to BS2, in the centre of the map (between Kingsdown and Broadmead). 
+Thus, everywhere except BS9, in the north-west of the map, is covered. Facility 0 corresponds to BS1, right in the city centre (around Broadmead and the Harbourside). 
 
 ## Do: fit your own coverage problems!
 
